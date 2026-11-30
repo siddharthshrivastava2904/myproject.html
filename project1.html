@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Medicine Stock Manager</title>
+<!-- One self-contained file. Double-click to open. Data is saved in this browser (localStorage). -->
+<style>
+  :root {
+    --bg: #f4f7f6; --surface: #fff; --soft: #eef3f1; --text: #14211d; --muted: #5d6e68;
+    --border: #d8e2de; --primary: #0f7a5f; --red: #c0392b; --red-bg: #fdecea;
+    --amber: #a15c00; --amber-bg: #fff4de; --green: #1d7a46; --green-bg: #e4f6ec;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  h1, h2 { margin: 0; } h1 { font-size: 1.25rem; } h2 { font-size: 1.1rem; margin-bottom: 12px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 0; margin-bottom: 20px; }
+  .muted { color: var(--muted); font-size: .85rem; }
+
+  /* Buttons and inputs */
+  .btn { padding: 7px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; font-weight: 600; white-space: nowrap; }
+  .btn:hover { background: var(--soft); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .primary:hover { background: #0b634d; }
+  .danger { color: var(--red); }
+  .sm { padding: 3px 10px; font-size: .85rem; }
+  input, select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+
+  /* Cards and summary tiles */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+  .card.editing { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile { text-align: left; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--primary); border-radius: 12px; padding: 12px 16px; cursor: pointer; }
+  .tile.active { outline: 2px solid var(--primary); }
+  .tile b { display: block; font-size: 1.6rem; }
+  .tile.red { border-left-color: var(--red); } .tile.amber { border-left-color: var(--amber); }
+
+  /* Form and toolbar grids */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .head { justify-content: space-between; margin-bottom: 12px; } .head h2 { margin: 0; }
+  .error { color: var(--red); font-weight: 600; min-height: 1.5em; margin: 8px 0; }
+  .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 12px; }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { font-size: .8rem; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  th button { background: none; border: 0; padding: 0; cursor: pointer; text-transform: inherit; }
+  th[aria-sort="ascending"] button::after { content: " ▲"; }
+  th[aria-sort="descending"] button::after { content: " ▼"; }
+  .num { text-align: right; }
+  .sub { font-size: .8rem; color: var(--muted); }
+  tr.expired td { background: var(--red-bg); }  tr.expired td:first-child { box-shadow: inset 4px 0 var(--red); }
+  tr.soon td { background: var(--amber-bg); }   tr.soon td:first-child { box-shadow: inset 4px 0 var(--amber); }
+  tr.low td:first-child { box-shadow: inset 4px 0 var(--red); }
+  .qty { display: inline-block; min-width: 3ch; text-align: center; font-weight: 700; }
+  .qty.low { color: var(--red); }
+  .badge { display: inline-block; margin: 1px; padding: 1px 8px; border-radius: 99px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+  .b-ok { background: var(--green-bg); color: var(--green); }
+  .b-warn { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
+  .b-bad { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+  .empty { text-align: center; padding: 30px; color: var(--muted); }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: #fff;
+           padding: 10px 18px; border-radius: 99px; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #toast.show { opacity: 1; }
+
+  /* Phone: every table row becomes a card */
+  @media (max-width: 900px) { .toolbar { grid-template-columns: 1fr 1fr; } .toolbar .search { grid-column: 1 / -1; } }
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: 1fr 1fr; } .tiles .tile:first-child { grid-column: 1 / -1; }
+    .card { padding: 14px; }
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tbody tr { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+    td { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; padding: 8px 12px; }
+    td::before { content: attr(data-label); font-size: .75rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    td.name, td.acts { display: block; text-align: left; } td.name::before, td.acts::before { content: none; }
+    td.acts .row .btn { flex: 1; }
+    tr.expired, tr.low { border-left: 4px solid var(--red); } tr.soon { border-left: 4px solid var(--amber); }
+    tr td:first-child { box-shadow: none !important; }
+  }
+  @media (max-width: 400px) { .toolbar, .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>➕ Medicine Stock Manager</h1><div class="muted">Track medicines, batches, expiry dates and stock</div></div></header>
+
+<main class="wrap">
+  <!-- Summary tiles (numbers filled by JS). Clicking a tile filters the table. -->
+  <section class="tiles">
+    <button class="tile" data-filter="all">Total items<b id="sItems">0</b><span class="muted" id="sUnits"></span></button>
+    <button class="tile" data-filter="all">Total stock value<b id="sValue">0</b><span class="muted">price × stock</span></button>
+    <button class="tile red" data-filter="low">Low stock<b id="sLow">0</b><span class="muted" id="sLowNote"></span></button>
+    <button class="tile amber" data-filter="soon">Expiring soon<b id="sSoon">0</b><span class="muted" id="sSoonNote"></span></button>
+    <button class="tile red" data-filter="expired">Expired<b id="sExpired">0</b><span class="muted">remove from shelf</span></button>
+  </section>
+
+  <!-- Add / edit form -->
+  <section class="card" id="formCard">
+    <h2 id="formTitle">Add a new item</h2>
+    <form id="form" novalidate>
+      <div class="grid">
+        <div><label for="fName">Name *</label><input id="fName" maxlength="120" placeholder="e.g. Paracetamol 500mg" /></div>
+        <div><label for="fCategory">Category</label><select id="fCategory"></select></div>
+        <div><label for="fBatch">Batch number</label><input id="fBatch" maxlength="60" placeholder="e.g. PCM2401" /></div>
+        <div><label for="fExpiry">Expiry date</label><input id="fExpiry" type="date" /></div>
+        <div><label for="fPrice">Price per unit (₹)</label><input id="fPrice" type="number" min="0" step="0.01" placeholder="0.00" /></div>
+        <div><label for="fStock">Stock quantity *</label><input id="fStock" type="number" min="0" step="1" placeholder="0" /></div>
+      </div>
+      <p class="error" id="formError" role="alert"></p>
+      <div class="row">
+        <button class="btn primary" id="submitBtn">Add item</button>
+        <button class="btn" type="button" id="cancelBtn" hidden>Cancel edit</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Inventory table -->
+  <section class="card">
+    <div class="row head">
+      <h2>Inventory</h2>
+      <div class="row">
+        <button class="btn sm" id="exportJson">Export JSON</button>
+        <button class="btn sm" id="exportCsv">Export CSV</button>
+        <button class="btn sm" id="importBtn">Import</button>
+        <input type="file" id="importFile" accept=".json,.csv" hidden />
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="search"><label for="search">Search</label><input id="search" type="search" placeholder="Name or batch…" /></div>
+      <div><label for="catFilter">Category</label><select id="catFilter"></select></div>
+      <div><label for="statusFilter">Status</label>
+        <select id="statusFilter">
+          <option value="all">All items</option><option value="low">Low stock</option>
+          <option value="soon">Expiring soon</option><option value="expired">Expired</option>
+        </select></div>
+      <div><label for="sortSelect">Sort by</label>
+        <select id="sortSelect">
+          <option value="name">Name</option><option value="category">Category</option><option value="expiry">Expiry</option>
+          <option value="price">Price</option><option value="stock">Stock</option><option value="value">Value</option>
+        </select></div>
+      <button class="btn" id="sortDir" title="Change sort direction">↑ Asc</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th data-sort="name"><button>Item</button></th>
+        <th data-sort="category"><button>Category</button></th>
+        <th data-sort="expiry"><button>Expiry</button></th>
+        <th data-sort="price" class="num"><button>Price</button></th>
+        <th data-sort="stock"><button>Stock</button></th>
+        <th data-sort="value" class="num"><button>Value</button></th>
+        <th>Status</th><th></th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+// ---------- Settings ----------
+const CATEGORIES = ["Tablet", "Capsule", "Syrup", "Injection", "Ointment", "Drops", "Equipment", "Other"];
+const LOW_STOCK = 10;      // stock below this = "low stock"
+const EXPIRY_DAYS = 30;    // expires within this many days = "expiring soon"
+const KEY = "medstock.items.v1";   // localStorage key
+const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+// ---------- State ----------
+let items = [], editingId = null, sortKey = "name", sortAsc = true;
+const $ = (id) => document.getElementById(id);
+
+// ---------- Save / load (try/catch because storage can be blocked) ----------
+function load() {
+  try { const data = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(data) ? data.map(clean).filter(Boolean) : []; }
+  catch { return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(items)); }
+  catch { toast("Could not save. Please export a backup."); }
+}
+
+// ---------- Helpers ----------
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const whole = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+const price = (v) => Math.max(0, Math.round(Number(v) * 100) / 100 || 0);
+
+// Accepts "2027-03-31" or "31/03/2027" and returns "2027-03-31" ("" if invalid)
+function toIsoDate(v) {
+  const s = String(v || "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) m = [m[1], m[2], m[3]];
+  else if ((m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/))) m = [m[3], m[2], m[1]];
+  else return "";
+  const d = new Date(m[0], m[1] - 1, m[2]);
+  return d.getMonth() === m[1] - 1 ? `${m[0]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
+}
+const toDate = (iso) => { const [y, m, d] = iso.split("-"); return new Date(y, m - 1, d); };
+const showDate = (iso) => iso ? toDate(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+// Days until expiry (negative = already expired), plus the warning flags
+function status(item) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = item.expiry ? Math.round((toDate(item.expiry) - today) / 864e5) : null;
+  return { days, expired: days !== null && days < 0, soon: days !== null && days >= 0 && days <= EXPIRY_DAYS, low: item.stock < LOW_STOCK };
+}
+
+// Tidies an item from the form, storage or an imported file. Returns null if it has no name.
+function clean(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const get = (...names) => { for (const k in raw) if (names.includes(k.trim().toLowerCase())) return raw[k]; };
+  const name = String(get("name", "item") ?? "").trim();
+  if (!name) return null;
+  const cat = String(get("category") ?? "").trim().toLowerCase();
+  return {
+    id: String(get("id") ?? "") || newId(),
+    name: name.slice(0, 120),
+    category: CATEGORIES.find((c) => c.toLowerCase() === cat) || "Other",
+    batch: String(get("batch", "batch number") ?? "").trim().slice(0, 60),
+    expiry: toIsoDate(get("expiry", "expiry date")),
+    price: price(get("price")),
+    stock: whole(get("stock", "quantity", "qty")),
+  };
+}
+
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2500);
+}
+
+// ---------- Drawing the page ----------
+function render() {
+  // Summary tiles
+  let units = 0, value = 0, low = 0, soon = 0, expired = 0;
+  items.forEach((i) => { const s = status(i); units += i.stock; value += i.price * i.stock; low += s.low; soon += s.soon; expired += s.expired; });
+  $("sItems").textContent = items.length;
+  $("sUnits").textContent = `${units} units in stock`;
+  $("sValue").textContent = money.format(value);
+  $("sLow").textContent = low;       $("sLowNote").textContent = `below ${LOW_STOCK} units`;
+  $("sSoon").textContent = soon;     $("sSoonNote").textContent = `within ${EXPIRY_DAYS} days`;
+  $("sExpired").textContent = expired;
+  const filter = $("statusFilter").value;
+  document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("active", filter !== "all" && t.dataset.filter === filter));
+
+  // Filter
+  const q = $("search").value.trim().toLowerCase(), cat = $("catFilter").value;
+  const list = items.filter((i) => {
+    const s = status(i);
+    return (!q || i.name.toLowerCase().includes(q) || i.batch.toLowerCase().includes(q))
+      && (cat === "all" || i.category === cat)
+      && (filter === "all" || s[filter]);
+  });
+
+  // Sort (items with no expiry date always go last when sorting by expiry)
+  const val = (i) => sortKey === "value" ? i.price * i.stock : i[sortKey];
+  list.sort((a, b) => {
+    const A = val(a), B = val(b);
+    if (sortKey === "expiry" && (!A || !B)) return !A - !B;
+    const r = typeof A === "number" ? A - B : String(A).localeCompare(B, undefined, { numeric: true });
+    return sortAsc ? r : -r;
+  });
+  document.querySelectorAll("th[data-sort]").forEach((th) =>
+    th.dataset.sort === sortKey ? th.setAttribute("aria-sort", sortAsc ? "ascending" : "descending") : th.removeAttribute("aria-sort"));
+  $("sortSelect").value = sortKey;
+  $("sortDir").textContent = sortAsc ? "↑ Asc" : "↓ Desc";
+
+  // Table rows
+  if (!items.length) {
+    $("tbody").innerHTML = `<tr><td colspan="8" class="empty">No items yet. Add one above, or
+      <button class="btn sm" data-act="sample">load sample data</button></td></tr>`;
+    return;
+  }
+  if (!list.length) { $("tbody").innerHTML = `<tr><td colspan="8" class="empty">No items match your search.</td></tr>`; return; }
+
+  $("tbody").innerHTML = list.map((i) => {
+    const s = status(i), n = esc(i.name);
+    const badges = [
+      s.expired ? `<span class="badge b-bad">Expired ${-s.days}d ago</span>` : s.soon ? `<span class="badge b-warn">Expires in ${s.days}d</span>` : "",
+      i.stock === 0 ? `<span class="badge b-bad">Out of stock</span>` : s.low ? `<span class="badge b-bad">Low stock</span>` : "",
+    ].join("") || `<span class="badge b-ok">OK</span>`;
+    return `<tr class="${s.expired ? "expired" : s.soon ? "soon" : s.low ? "low" : ""}" data-id="${esc(i.id)}">
+      <td class="name"><b>${n}</b><div class="sub">Batch: ${esc(i.batch) || "—"}</div></td>
+      <td data-label="Category">${i.category}</td>
+      <td data-label="Expiry">${showDate(i.expiry)}</td>
+      <td data-label="Price" class="num">${money.format(i.price)}</td>
+      <td data-label="Stock"><span class="row" style="flex-wrap: nowrap">
+        <button class="btn sm" data-act="dec" aria-label="Remove 1 from ${n}" ${i.stock ? "" : "disabled"}>−</button>
+        <span class="qty ${s.low ? "low" : ""}">${i.stock}</span>
+        <button class="btn sm" data-act="inc" aria-label="Add 1 to ${n}">+</button>
+        <button class="btn sm" data-act="adjust" title="Add or remove a custom amount">±</button></span></td>
+      <td data-label="Value" class="num">${money.format(i.price * i.stock)}</td>
+      <td data-label="Status">${badges}</td>
+      <td class="acts"><span class="row"><button class="btn sm" data-act="edit">Edit</button>
+        <button class="btn sm danger" data-act="delete">Delete</button></span></td>
+    </tr>`;
+  }).join("");
+}
+
+// ---------- Add / edit form ----------
+const fields = ["Name", "Category", "Batch", "Expiry", "Price", "Stock"];
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const [name, category, batch, expiry, priceText, stockText] = fields.map((f) => $("f" + f).value.trim());
+  const stock = Number(stockText);
+  const error = !name ? "Please enter a name."
+    : stockText === "" || !Number.isInteger(stock) || stock < 0 ? "Stock must be a whole number of 0 or more."
+    : Number(priceText) < 0 ? "Price must be 0 or more." : "";
+  $("formError").textContent = error;
+  if (error) return;
+
+  const item = clean({ id: editingId || newId(), name, category, batch, expiry, price: priceText, stock });
+  if (editingId) items = items.map((i) => (i.id === editingId ? item : i));
+  else items.unshift(item);
+  toast(editingId ? `Saved ${name}` : `Added ${name}`);
+  save(); stopEditing(); render();
+});
+
+function startEditing(item) {
+  editingId = item.id;
+  fields.forEach((f) => ($("f" + f).value = item[f.toLowerCase()]));
+  $("formTitle").textContent = `Edit: ${item.name}`;
+  $("submitBtn").textContent = "Save changes";
+  $("cancelBtn").hidden = false;
+  $("formCard").classList.add("editing");
+  $("formCard").scrollIntoView({ behavior: "smooth" });
+}
+
+function stopEditing() {
+  editingId = null;
+  $("form").reset();
+  $("formError").textContent = "";
+  $("formTitle").textContent = "Add a new item";
+  $("submitBtn").textContent = "Add item";
+  $("cancelBtn").hidden = true;
+  $("formCard").classList.remove("editing");
+}
+$("cancelBtn").addEventListener("click", stopEditing);
+
+// ---------- Table buttons (one listener for all rows) ----------
+$("tbody").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.dataset.act;
+  if (act === "sample") return loadSample();
+  const item = items.find((i) => i.id === btn.closest("tr").dataset.id);
+  if (!item) return;
+
+  if (act === "edit") return startEditing(item);
+  if (act === "delete") {
+    if (!confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
+    items = items.filter((i) => i !== item);
+    if (editingId === item.id) stopEditing();
+    toast(`Deleted ${item.name}`);
+  }
+  if (act === "inc") item.stock++;
+  if (act === "dec") item.stock = Math.max(0, item.stock - 1);
+  if (act === "adjust") {
+    const n = Number(prompt(`Stock of "${item.name}" is ${item.stock}.\nType an amount to add (e.g. 50) or remove (e.g. -12):`));
+    if (!Number.isInteger(n) || n === 0) return;
+    item.stock = Math.max(0, item.stock + n);
+  }
+  save(); render();
+});
+
+// ---------- Search, filters, sorting ----------
+["search", "catFilter", "statusFilter"].forEach((id) => $(id).addEventListener("input", render));
+$("sortSelect").addEventListener("change", (e) => { sortKey = e.target.value; sortAsc = true; render(); });
+$("sortDir").addEventListener("click", () => { sortAsc = !sortAsc; render(); });
+document.querySelectorAll("th[data-sort] button").forEach((b) => b.addEventListener("click", () => {
+  const key = b.parentElement.dataset.sort;
+  sortAsc = key === sortKey ? !sortAsc : true;
+  sortKey = key;
+  render();
+}));
+document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", () => {
+  $("statusFilter").value = $("statusFilter").value === t.dataset.filter ? "all" : t.dataset.filter;
+  render();
+}));
+
+// ---------- Export / import ----------
+const COLS = ["name", "category", "batch", "expiry", "price", "stock"];
+
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+$("exportJson").addEventListener("click", () => {
+  if (!items.length) return toast("Nothing to export yet");
+  download(`medicine-stock-${stamp()}.json`, JSON.stringify(items, null, 2), "application/json");
+});
+$("exportCsv").addEventListener("click", () => {
+  if (!items.length) return toast("Nothing to export yet");
+  const cell = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
+  const csv = [COLS.join(","), ...items.map((i) => COLS.map((c) => cell(i[c])).join(","))].join("\r\n");
+  download(`medicine-stock-${stamp()}.csv`, "﻿" + csv, "text/csv");  // ﻿ lets Excel show ₹ correctly
+});
+
+// Reads CSV text into objects using the first row as column names (handles "quoted, values")
+function parseCsv(text) {
+  const rows = [[]]; let cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") { rows.at(-1).push(cell); cell = ""; }
+    else if (c === "\n") { rows.at(-1).push(cell.replace(/\r$/, "")); rows.push([]); cell = ""; }
+    else cell += c;
+  }
+  rows.at(-1).push(cell);
+  const [head, ...body] = rows.filter((r) => r.join("").trim());
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const text = (await file.text()).replace(/^﻿/, "");
+    let data = file.name.toLowerCase().endsWith(".csv") ? parseCsv(text) : JSON.parse(text);
+    if (!Array.isArray(data)) data = data.items;                  // also accepts { items: [...] }
+    const imported = data.map(clean).filter(Boolean);
+    if (!imported.length) return toast("No valid items in that file");
+    const replace = items.length && confirm(`Found ${imported.length} items.\nOK = replace your ${items.length} items\nCancel = add them to your list`);
+    const ids = new Set(replace ? [] : items.map((i) => i.id));
+    imported.forEach((i) => { if (ids.has(i.id)) i.id = newId(); ids.add(i.id); });
+    items = replace ? imported : [...imported, ...items];
+    stopEditing(); save(); render();
+    toast(`Imported ${imported.length} items`);
+  } catch { toast("Could not read that file"); }
+});
+
+// ---------- Sample data ----------
+function loadSample() {
+  const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); }; // en-CA gives YYYY-MM-DD
+  items = [
+    ["Paracetamol 500mg", "Tablet", "PCM2411", 420, 2.5, 340], ["Amoxicillin 250mg", "Capsule", "AMX0925", 18, 6, 45],
+    ["Cough Syrup 100ml", "Syrup", "CS7781", -12, 85, 6], ["Insulin Glargine", "Injection", "INS3302", 160, 640, 4],
+    ["Antiseptic Cream 20g", "Ointment", "ANT5510", 300, 55, 28], ["Eye Drops 10ml", "Drops", "EYD1201", 25, 120, 0],
+    ["Digital Thermometer", "Equipment", "THM-A1", null, 199, 12],
+  ].map(([name, category, batch, days, price, stock]) => clean({ name, category, batch, expiry: days === null ? "" : inDays(days), price, stock }));
+  save(); render(); toast("Sample data loaded");
+}
+
+// ---------- Start ----------
+const options = CATEGORIES.map((c) => `<option>${c}</option>`).join("");
+$("fCategory").innerHTML = options;
+$("catFilter").innerHTML = `<option value="all">All categories</option>` + options;
+items = load();
+render();
+</script>
+</body>
+</html>
